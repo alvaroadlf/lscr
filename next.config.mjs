@@ -17,6 +17,8 @@ const nextConfig = {
   env: {
     NEXT_PUBLIC_COMMIT_SHA: getCommitSha(),
   },
+  output: 'standalone',
+  poweredByHeader: false,
   reactStrictMode: true,
   // Add rewrites to handle direct URL access
   async rewrites() {

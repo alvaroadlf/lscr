@@ -52,7 +52,7 @@ https://lscr.xyz/https://example.com/article
 
 ### Prerequisites
 
-- Node.js (v20.9.0 or higher)
+- Node.js (v24 or higher)
 - pnpm (recommended)
 
 ### Setup

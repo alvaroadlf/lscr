@@ -1,40 +1,44 @@
-# Dockerfile para Next.js 16 app
-# Optimizado para despliegue en plataformas containerizadas (incluyendo Dokploy)
+# syntax=docker/dockerfile:1
+# Next.js 16 app, optimizado para Dokploy / plataformas containerizadas
 
-FROM node:22-alpine AS base
-
-# Instalar pnpm globalmente con npm para evitar problemas de corepack en Node 20.9
+FROM node:24-alpine AS base
 RUN npm install -g pnpm@11.9.0
 
 FROM base AS deps
 WORKDIR /app
-
-# git se usa para obtener el SHA en next.config si no viene por variable
-RUN apk add --no-cache git
-
-# Copiar los archivos de dependencias primero permite cachear la instalación
-# --ignore-scripts evita el error ERR_PNPM_IGNORED_BUILDS de pnpm 11 con sharp
+# --ignore-scripts evita el error ERR_PNPM_IGNORED_BUILDS de pnpm 11; sharp se reconstruye aparte
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile --prod=false --ignore-scripts && \
+RUN pnpm install --frozen-lockfile --ignore-scripts && \
     pnpm rebuild sharp
 
 FROM base AS builder
 WORKDIR /app
-RUN apk add --no-cache git
+# El SHA se pasa como build arg (no hay .git dentro de la imagen)
+ARG NEXT_PUBLIC_COMMIT_SHA=unknown
+ENV NEXT_PUBLIC_COMMIT_SHA=$NEXT_PUBLIC_COMMIT_SHA \
+    NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN pnpm run build
 
-FROM base AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
 
-COPY --from=builder /app/next.config.mjs ./
-COPY --from=builder /app/package.json ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/public ./public
+RUN addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs nextjs
 
+# Salida standalone: solo lo necesario para ejecutar
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+
+USER nextjs
 EXPOSE 3000
 
-CMD ["pnpm", "start"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -q --spider http://127.0.0.1:3000/ || exit 1
+
+CMD ["node", "server.js"]

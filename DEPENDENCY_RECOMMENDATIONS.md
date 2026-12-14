@@ -75,7 +75,7 @@ El formulario principal en `src/app/page.tsx` es un formulario controlado manual
 
 ### 4. Posible mejora: reemplazar Axios por `fetch` nativo
 
-Next.js 16 y Node.js 20+ tienen `fetch` nativo estable y bien soportado. Usar `axios` añade una dependencia extra cuando el proyecto solo hace un `GET` simple con headers.
+Next.js 16 y Node.js 24+ tienen `fetch` nativo estable y bien soportado. Usar `axios` añade una dependencia extra cuando el proyecto solo hace un `GET` simple con headers.
 
 **Recomendación:** Considerar reemplazar `axios` por `fetch` nativo en `src/app/api/proxy/route.ts` y `src/app/proxy/page.tsx`.
 

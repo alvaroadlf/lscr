@@ -1,21 +1,31 @@
-version: "3.9"
-
 services:
   app:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        # Dokploy puede inyectar el SHA; si no, queda "unknown"
+        NEXT_PUBLIC_COMMIT_SHA: ${NEXT_PUBLIC_COMMIT_SHA:-unknown}
     image: librescroll:latest
     ports:
       - "3000:3000"
     environment:
       NODE_ENV: production
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000"]
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/"]
       interval: 30s
       timeout: 5s
+      start_period: 15s
       retries: 3
 
-# Dokploy generalmente utiliza un docker-compose para orquestar el build y deploy,
-# basta con apuntar al docker-compose.yml en la configuración de Dokploy.
+# Dokploy usa este docker-compose para orquestar build y deploy:
+# basta con apuntar a este fichero en la configuración de Dokploy.
