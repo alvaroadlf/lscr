@@ -78,8 +78,27 @@ pnpm dev
 pnpm build
 
 # Start the production server
-npm run start
+pnpm start
 ```
+
+### Testing
+
+```bash
+pnpm test        # unit tests (SSRF guard, sanitization, cleaning, reader view...)
+pnpm typecheck   # TypeScript
+```
+
+### Docker
+
+```bash
+docker compose up --build   # serves on http://localhost:3000
+```
+
+The image uses Node 24, Next.js `standalone` output and runs as a non-root user.
+
+## Known limitations
+
+Sites protected by aggressive bot detection (for example Forbes, Bloomberg or WSJ) reject server-side requests and cannot be loaded.
 
 ## Open Source
 

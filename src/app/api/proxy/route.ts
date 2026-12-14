@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchHtml, ProxyError } from '@/lib/safe-fetch';
 import { allow } from '@/lib/rate-limit';
+import { TtlCache } from '@/lib/cache';
 import { processPage, type Mode } from '@/lib/process';
 
 const CHROME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
@@ -46,6 +47,9 @@ async function fetchWithStrategies(targetUrl: string): Promise<{ html: string; f
   throw lastError instanceof ProxyError ? lastError : new ProxyError('Could not retrieve this page', 502);
 }
 
+const pageCache = new TtlCache<string>(100, 5 * 60_000);
+const CACHE_HEADERS = { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' };
+
 export async function GET(request: NextRequest) {
   try {
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
@@ -68,11 +72,14 @@ export async function GET(request: NextRequest) {
     }
 
     const mode: Mode = request.nextUrl.searchParams.get('mode') === 'reader' ? 'reader' : 'clean';
+    const cacheKey = `${mode}:${targetUrl}`;
+    const cached = pageCache.get(cacheKey);
+    if (cached) return NextResponse.json({ html: cached }, { headers: CACHE_HEADERS });
+
     const { html, finalUrl, archived } = await fetchWithStrategies(targetUrl);
-    return NextResponse.json(
-      { html: processPage(html, { finalUrl, targetUrl, mode, archived }) },
-      { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' } },
-    );
+    const processed = processPage(html, { finalUrl, targetUrl, mode, archived });
+    pageCache.set(cacheKey, processed);
+    return NextResponse.json({ html: processed }, { headers: CACHE_HEADERS });
   } catch (error) {
     if (error instanceof ProxyError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
