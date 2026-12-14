@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import * as cheerio from 'cheerio';
 import { fetchHtml, ProxyError } from '@/lib/safe-fetch';
+import { allow } from '@/lib/rate-limit';
 
 function escapeHtml(text: string): string {
   return text
@@ -10,8 +11,55 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+const CHROME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
+const GOOGLEBOT_UA = 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.6533.119 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+const BROWSER_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
+
+// Ordered strategies: the first one that returns a usable page wins.
+const STRATEGIES: { name: string; headers: Record<string, string> }[] = [
+  { name: 'google-referer', headers: { 'User-Agent': CHROME_UA, Accept: BROWSER_ACCEPT, 'Accept-Language': 'en-US,en;q=0.9', Referer: 'https://www.google.com/' } },
+  { name: 'googlebot', headers: { 'User-Agent': GOOGLEBOT_UA, Accept: BROWSER_ACCEPT, Referer: 'https://www.google.com/' } },
+  { name: 'twitter', headers: { 'User-Agent': 'Twitterbot/1.0', Accept: BROWSER_ACCEPT } },
+];
+const GOOGLEBOT_FIRST = ['nytimes.com', 'ft.com', 'washingtonpost.com'];
+
+const hasUsableContent = (html: string) => html.replace(/<[^>]+>/g, '').trim().length > 500;
+
+async function fetchWithStrategies(targetUrl: string): Promise<{ html: string; finalUrl: URL; archived: boolean }> {
+  const host = new URL(targetUrl).hostname;
+  const order = GOOGLEBOT_FIRST.some((s) => host === s || host.endsWith(`.${s}`))
+    ? [STRATEGIES[1], STRATEGIES[0], STRATEGIES[2]]
+    : STRATEGIES;
+  let lastError: unknown;
+  let shortResult: { html: string; finalUrl: URL; archived: boolean } | null = null;
+  for (const strategy of order) {
+    try {
+      const result = await fetchHtml(targetUrl, strategy.headers, 1);
+      if (hasUsableContent(result.html)) return { ...result, archived: false };
+      shortResult ??= { ...result, archived: false };
+    } catch (error) {
+      if (error instanceof ProxyError && /not allowed|Invalid|resolved|Only http/i.test(error.message)) throw error;
+      lastError = error;
+    }
+  }
+  if (shortResult && shortResult.html.length > 0 && !/paywall|subscribe|subscri|suscr/i.test(shortResult.html)) return shortResult;
+  // Last resort: latest Wayback Machine snapshot.
+  try {
+    const result = await fetchHtml(`https://web.archive.org/web/2id_/${targetUrl}`, STRATEGIES[0].headers, 1);
+    if (hasUsableContent(result.html)) return { ...result, finalUrl: new URL(targetUrl), archived: true };
+  } catch {
+    // fall through
+  }
+  if (shortResult) return shortResult;
+  throw lastError instanceof ProxyError ? lastError : new ProxyError('Could not retrieve this page', 502);
+}
+
 export async function GET(request: NextRequest) {
   try {
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
+    if (!allow(ip)) {
+      return NextResponse.json({ error: 'Too many requests, slow down' }, { status: 429, headers: { 'Retry-After': '60' } });
+    }
     const url = request.nextUrl.searchParams.get('url')?.trim();
     if (!url || url === '/:path*') {
       return NextResponse.json({ error: 'URL parameter is required' }, { status: 400 });
@@ -27,17 +75,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid URL format' }, { status: 400 });
     }
 
-    const googlebotSites = ['nytimes.com', 'ft.com', 'washingtonpost.com'];
-    const genericHeaders = {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36',
-    };
-    const googlebotHeaders = {
-      'User-Agent': 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.6533.119 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
-    };
-
-    const host = new URL(targetUrl).hostname;
-    const useGooglebot = googlebotSites.some((site) => host === site || host.endsWith(`.${site}`));
-    const { html, finalUrl } = await fetchHtml(targetUrl, useGooglebot ? googlebotHeaders : genericHeaders);
+    const { html, finalUrl, archived } = await fetchWithStrategies(targetUrl);
     const $ = cheerio.load(html);
 
     // Try to extract content from JSON-LD (NewsArticle or Article)
@@ -208,12 +246,36 @@ export async function GET(request: NextRequest) {
     $('[data-testid="paywall-overlay"]').remove();
     $('[data-testid="subscription-modal"]').remove();
 
+    // Lazy-loaded images: promote data-* attributes (JS is gone, so nothing else will).
+    $('img, source').each((_, el) => {
+      const $el = $(el);
+      const lazySrc = $el.attr('data-src') || $el.attr('data-lazy-src') || $el.attr('data-original');
+      if (lazySrc && (!$el.attr('src') || $el.attr('src')!.startsWith('data:'))) $el.attr('src', lazySrc);
+      const lazySet = $el.attr('data-srcset');
+      if (lazySet) $el.attr('srcset', lazySet);
+      $el.removeAttr('loading');
+    });
+
+    // Keep navigation inside the proxy.
+    $('a[href]').each((_, el) => {
+      const href = $(el).attr('href') || '';
+      if (/^(#|mailto:|tel:)/i.test(href)) return;
+      try {
+        const abs = new URL(href, finalUrl);
+        if (abs.protocol === 'http:' || abs.protocol === 'https:') {
+          $(el).attr('href', `/proxy?url=${encodeURIComponent(abs.href)}`);
+        }
+      } catch {
+        // leave malformed links untouched
+      }
+    });
+
     const baseUrl = new URL('.', finalUrl).href;
     $('base').remove();
     $('head').prepend(`<base href="${escapeHtml(baseUrl)}">`);
     $('body').append(`
       <div style="position: fixed !important; bottom: 0 !important; right: 0 !important; z-index: 9999 !important; margin: 0 1rem 0 0 !important; padding: 0.5rem 1rem !important; background-color: #6ee7b7 !important; border: 1px solid #10b981 !important; border-bottom: none !important; border-top-left-radius: 0.5rem !important; border-top-right-radius: 0.5rem !important; font-size: 0.875rem !important; line-height: 1.25rem !important; color: #374151 !important; box-shadow: 0 -4px 6px -1px rgba(0, 0, 0, 0.1), 0 -2px 4px -1px rgba(0, 0, 0, 0.06) !important;">
-        <strong>Website cleaned by <a href="https://lscr.xyz" target="_blank" style="color: inherit !important; text-decoration: none !important; font-weight: inherit !important;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">{lscr}</a></strong>
+        <strong>${archived ? 'Archived copy · ' : ''}Website cleaned by <a href="https://lscr.xyz" target="_blank" style="color: inherit !important; text-decoration: none !important; font-weight: inherit !important;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">{lscr}</a></strong>
       </div>
     `);
 
