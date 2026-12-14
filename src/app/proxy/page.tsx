@@ -103,9 +103,12 @@ function ProxyContent() {
   }
 
   return (
-    <div
-      className="proxy-content w-full min-h-screen"
-      dangerouslySetInnerHTML={{ __html: content || '' }}
+    <iframe
+      title="Cleaned page"
+      className="fixed inset-0 h-full w-full border-0 bg-white"
+      sandbox="allow-top-navigation-by-user-activation allow-popups allow-popups-to-escape-sandbox"
+      referrerPolicy="no-referrer"
+      srcDoc={content || ''}
     />
   );
 }

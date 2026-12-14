@@ -5,7 +5,7 @@ const AD_TOKEN =
   /(^|[-_\s])(ad|ads|adv|advert|adverts|advertisement|advertising|adslot|adunit|adwrapper|adcontainer|adbox|adbanner|sponsored|sponsor|promoted|publi|publicidad|publicitat|anuncio|anuncios|taboola|outbrain|dfp|gpt|admanager|ad-slot|ad-unit|native-ad|google-ad|billboard)([-_\s\d]|$)/i;
 
 const CLUTTER_TOKEN =
-  /(^|[-_\s])(newsletter|subscribe|subscription|suscripcion|suscribete|popup|pop-up|modal|interstitial|overlay|sticky-bar|push-notification|notification-prompt|cookie|cookies|consent|gdpr|cmp|onetrust|didomi|social-share|share-bar|related-posts|recommended|trending|comments-section|outbrain|taboola|paywall|metered|regwall|adblock)([-_\s\d]|$)/i;
+  /(^|[-_\s])(newsletter|subscribe|subscription|suscripcion|suscribete|popup|pop-up|modal|interstitial|overlay|sticky-bar|push-notification|notification-prompt|cookie|cookies|consent|gdpr|cmp|onetrust|didomi|social-share|share-bar|related-posts|recommended|trending|comments-section|outbrain|taboola|paywall|metered|regwall|adblock|notificaciones|notifications|web-push|webpush|push-prompt|onesignal|pushengage)([-_\s\d]|$)/i;
 
 const AD_SELECTORS = [
   'ins.adsbygoogle',
@@ -109,6 +109,7 @@ export function buildReader($: CheerioAPI, pageUrl: URL, originalHref: string): 
     }
     const text = $el.text().trim();
     if (!text && !$el.find('img').length) return;
+    if ($el.is('h1, h2') && text.toLowerCase() === title.toLowerCase()) return; // already shown as page title
     if ($el.is('p') && text.length < 2) return;
     $el.find('img').each((__, img) => {
       const src = $(img).attr('src');

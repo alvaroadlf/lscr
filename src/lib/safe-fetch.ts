@@ -41,12 +41,17 @@ export async function assertPublicUrl(url: URL): Promise<void> {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new ProxyError('Only http(s) URLs are supported');
   }
-  if (!url.hostname || (!net.isIP(url.hostname) && url.hostname.split('.').length < 2)) {
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(host)) {
+    if (isPrivateIp(host)) throw new ProxyError('This address is not allowed', 403);
+    return;
+  }
+  if (!host || host.split('.').length < 2) {
     throw new ProxyError('Invalid hostname in URL');
   }
   let addresses: { address: string }[];
   try {
-    addresses = await dns.lookup(url.hostname, { all: true });
+    addresses = await dns.lookup(host, { all: true });
   } catch {
     throw new ProxyError('Hostname cannot be resolved');
   }
