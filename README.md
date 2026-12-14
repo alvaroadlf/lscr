@@ -125,3 +125,6 @@ If you find {lscr} useful and would like to support its development, consider bu
 <figure>
 <a href='https://ko-fi.com/alvaro' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi5.png?v=6' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
 </figure>
+## Versioning
+
+The footer shows the release version. It is resolved at build time from `NEXT_PUBLIC_APP_VERSION`, then the latest git tag, then `package.json`. Docker builds have no `.git`, so keep `package.json` equal to the tag you release (`git tag X.Y.Z`).

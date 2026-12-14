@@ -15,7 +15,9 @@ FROM base AS builder
 WORKDIR /app
 # El SHA se pasa como build arg (no hay .git dentro de la imagen)
 ARG NEXT_PUBLIC_COMMIT_SHA=unknown
+ARG NEXT_PUBLIC_APP_VERSION=
 ENV NEXT_PUBLIC_COMMIT_SHA=$NEXT_PUBLIC_COMMIT_SHA \
+    NEXT_PUBLIC_APP_VERSION=$NEXT_PUBLIC_APP_VERSION \
     NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .

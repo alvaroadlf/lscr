@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import packageJson from '../../package.json';
 
 export default function Home() {
   const [url, setUrl] = useState('');
@@ -192,7 +191,7 @@ export default function Home() {
 
       <footer className="max-w-screen-sm flex flex-col items-center space-y-4 mx-auto py-16 px-4 md:px-6">
         <div className="flex flex-wrap items-center justify-center gap-2 text-zinc-700 text-sm">
-          <span className="opacity-50">v{packageJson.version}</span>
+          <span className="opacity-50">v{process.env.NEXT_PUBLIC_APP_VERSION}</span>
           <span className="text-zinc-300">•</span>
           <a
             href={`https://github.com/alvaroadlf/lscr/commit/${process.env.NEXT_PUBLIC_COMMIT_SHA}`}
