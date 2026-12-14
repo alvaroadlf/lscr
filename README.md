@@ -98,7 +98,7 @@ The image uses Node 24, Next.js `standalone` output and runs as a non-root user.
 
 ## Known limitations
 
-Sites protected by aggressive bot detection (for example Forbes, Bloomberg or WSJ) reject server-side requests and cannot be loaded.
+Sites protected by aggressive bot detection (for example Forbes, Bloomberg or WSJ) reject server-side requests (401/403) whatever the user agent: tested with Googlebot, bingbot, facebookexternalhit, Twitterbot and LinkedInBot, all rejected. The Wayback Machine fallback exists, but web.archive.org answers 429 to Node's HTTP client while curl is accepted, so those sites currently cannot be loaded either.
 
 ## Open Source
 
