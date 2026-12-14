@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import * as cheerio from 'cheerio';
 import { fetchHtml, ProxyError } from '@/lib/safe-fetch';
 import { allow } from '@/lib/rate-limit';
+import { buildReader, removeAds, removeClutter } from '@/lib/clean';
 
 function escapeHtml(text: string): string {
   return text
@@ -75,6 +76,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid URL format' }, { status: 400 });
     }
 
+    const mode = request.nextUrl.searchParams.get('mode') === 'reader' ? 'reader' : 'clean';
     const { html, finalUrl, archived } = await fetchWithStrategies(targetUrl);
     const $ = cheerio.load(html);
 
@@ -246,6 +248,9 @@ export async function GET(request: NextRequest) {
     $('[data-testid="paywall-overlay"]').remove();
     $('[data-testid="subscription-modal"]').remove();
 
+    removeAds($);
+    removeClutter($);
+
     // Lazy-loaded images: promote data-* attributes (JS is gone, so nothing else will).
     $('img, source').each((_, el) => {
       const $el = $(el);
@@ -255,6 +260,13 @@ export async function GET(request: NextRequest) {
       if (lazySet) $el.attr('srcset', lazySet);
       $el.removeAttr('loading');
     });
+
+    if (mode === 'reader') {
+      return NextResponse.json(
+        { html: buildReader($, finalUrl, targetUrl) },
+        { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' } },
+      );
+    }
 
     // Keep navigation inside the proxy.
     $('a[href]').each((_, el) => {
@@ -275,7 +287,7 @@ export async function GET(request: NextRequest) {
     $('head').prepend(`<base href="${escapeHtml(baseUrl)}">`);
     $('body').append(`
       <div style="position: fixed !important; bottom: 0 !important; right: 0 !important; z-index: 9999 !important; margin: 0 1rem 0 0 !important; padding: 0.5rem 1rem !important; background-color: #6ee7b7 !important; border: 1px solid #10b981 !important; border-bottom: none !important; border-top-left-radius: 0.5rem !important; border-top-right-radius: 0.5rem !important; font-size: 0.875rem !important; line-height: 1.25rem !important; color: #374151 !important; box-shadow: 0 -4px 6px -1px rgba(0, 0, 0, 0.1), 0 -2px 4px -1px rgba(0, 0, 0, 0.06) !important;">
-        <strong>${archived ? 'Archived copy · ' : ''}Website cleaned by <a href="https://lscr.xyz" target="_blank" style="color: inherit !important; text-decoration: none !important; font-weight: inherit !important;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">{lscr}</a></strong>
+        <strong>${archived ? 'Archived copy · ' : ''}<a href="/proxy?url=${encodeURIComponent(targetUrl)}&amp;mode=reader" style="color: inherit !important; margin-right: 0.75rem;">Reader view</a>Website cleaned by <a href="https://lscr.xyz" target="_blank" style="color: inherit !important; text-decoration: none !important; font-weight: inherit !important;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">{lscr}</a></strong>
       </div>
     `);
 

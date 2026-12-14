@@ -12,7 +12,7 @@ const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 const TIMEOUT_MS = 10_000;
 
 function isPrivateIPv4(ip: string): boolean {
-  const [a, b] = ip.split('.').map(Number);
+  const [a, b, c] = ip.split('.').map(Number);
   return (
     a === 0 ||
     a === 10 ||
@@ -21,7 +21,7 @@ function isPrivateIPv4(ip: string): boolean {
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
-    (a === 192 && b === 0) ||
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
     (a === 198 && (b === 18 || b === 19)) ||
     a >= 224
   );

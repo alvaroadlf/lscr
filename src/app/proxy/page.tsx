@@ -9,7 +9,6 @@ function ProxyContent() {
   const [loading, setLoading] = useState(true);
   const [content, setContent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [originalUrl, setOriginalUrl] = useState<string>('');
   const searchParams = useSearchParams();
 
   useEffect(() => {
@@ -21,14 +20,13 @@ function ProxyContent() {
       return;
     }
 
-    setOriginalUrl(targetUrl);
-
     const fetchContent = async () => {
       try {
         setLoading(true);
 
         // Fetch the web page content through our API
-        const response = await fetch(`/api/proxy?url=${encodeURIComponent(targetUrl)}`);
+        const mode = searchParams.get('mode') === 'reader' ? '&mode=reader' : '';
+        const response = await fetch(`/api/proxy?url=${encodeURIComponent(targetUrl)}${mode}`);
         const data = await response.json();
 
         if (response.ok && data.html) {
@@ -50,19 +48,11 @@ function ProxyContent() {
   if (loading) {
     return (
       <div className="fixed inset-0 flex items-center justify-center z-50">
-        {/* Iframe to display the original page */}
-        {originalUrl && (
-          <iframe
-            src={originalUrl}
-            className="absolute inset-0 w-full h-full"
-            style={{ border: 'none' }}
-          />
-        )}
         {/* Transparency layer simulating progressive cleaning */}
         <div
           className="absolute inset-0 bg-white"
           style={{
-            opacity: 0.75,
+            opacity: 0.9,
             animation: 'cleaningEffect 6s linear forwards', // Duration increased to 6 seconds
           }}
         />

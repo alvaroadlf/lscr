@@ -9,6 +9,10 @@
 - **Clean Browsing**: Removes ads, popups, subscription walls, and other distractions from webpages
 - **Easy to Use**: Simply prepend `lscr.xyz/` to any URL or use the web interface
 - **Fast Loading**: Pages load faster without JavaScript overhead
+- **Ad & Clutter Removal**: Strips ads, trackers, cookie walls, newsletter popups and scroll locks on any site, not only paywalled ones
+- **Reader View**: One click turns any article into a minimal, readable layout (light/dark)
+- **Smart Fallbacks**: Tries several fetch strategies and falls back to the Wayback Machine when a site blocks direct access
+- **Safe by Design**: SSRF protection, sanitized HTML (no scripts or inline handlers), size limits and rate limiting
 - **Open Source**: Free to use, modify, and improve
 
 ## How It Works
